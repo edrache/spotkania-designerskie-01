@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bird.io - Zostań Królem Ptaków</title>
+    <meta name="description"
+        content="Dynamiczna gra typu agar.io, w której jako ptaszek zjadasz inne ptaki i rośniesz w siłę!">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="ui-overlay">
+            <div id="start-menu" class="overlay-panel">
+                <h1 class="logo">Bird<span class="dot">.</span>io</h1>
+                <p class="subtitle">Zjadaj mniejsze ptaszki, unikaj większych!</p>
+                <div class="input-group">
+                    <input type="text" id="player-name" placeholder="Twoje imię..." maxlength="15">
+                </div>
+                <button id="start-btn">LEĆMY!</button>
+                <div class="controls-hint">
+                    <p>Ruch: Myszka | Fullscreen: F</p>
+                </div>
+            </div>
+
+            <div id="game-info" class="hidden">
+                <div class="score-board">Wynik: <span id="score">0</span></div>
+                <div class="rank-board">Pozycja: <span id="rank">#1</span></div>
+            </div>
+
+            <div id="death-screen" class="overlay-panel hidden">
+                <h2>Zostałeś zjedzony! 🍗</h2>
+                <p>Twój wynik: <span id="final-score">0</span></p>
+                <button id="restart-btn">SPRÓBUJ PONOWNIE</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="game.js" type="module"></script>
+</body>
+
+</html>
