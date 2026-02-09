@@ -3,6 +3,8 @@ import { Player } from './Player.js';
 import { Renderer } from './Renderer.js';
 import { CONFIG } from './config.js';
 import { Enemy } from './Enemy.js';
+import { Item } from './Item.js';
+import { NPC } from './NPC.js';
 
 class Game {
     constructor() {
@@ -11,6 +13,8 @@ class Game {
         this.dungeon = new Dungeon(CONFIG.MAP_WIDTH, CONFIG.MAP_HEIGHT);
         this.player = new Player();
         this.enemies = [];
+        this.items = [];
+        this.npcs = [];
 
         this.isStarted = false;
         this.setupEventListeners();
@@ -21,25 +25,41 @@ class Game {
         const spawn = this.dungeon.getSpawnPoint();
         this.player.setPos(spawn.x, spawn.y);
 
-        this.spawnEnemies();
+        this.spawnEntities();
 
-        this.renderer.buildWorld(this.dungeon, this.enemies);
+        this.renderer.buildWorld(this.dungeon, this.enemies, this.items, this.npcs);
         this.lastTime = performance.now();
         this.animate();
         this.updateHUD();
         this.drawMinimap();
     }
 
-    spawnEnemies() {
+    spawnEntities() {
         this.enemies = [];
-        for (let i = 0; i < 5; i++) {
-            let x, y;
-            do {
-                x = Math.floor(Math.random() * this.dungeon.width);
-                y = Math.floor(Math.random() * this.dungeon.height);
-            } while (!this.dungeon.isWalkable(x, y) || (x === this.player.x && y === this.player.y));
-            this.enemies.push(new Enemy(x, y));
+        this.items = [];
+        this.npcs = [];
+
+        // Enemies
+        for (let i = 0; i < 6; i++) {
+            const pos = this.dungeon.getSpawnPoint();
+            const type = Math.random() > 0.5 ? 'twins' : 'ghost';
+            this.enemies.push(new Enemy(pos.x, pos.y, type));
         }
+
+        // Items
+        const axePos = this.dungeon.getSpawnPoint();
+        this.items.push(new Item(axePos.x, axePos.y, 'axe', 'Fire Axe'));
+
+        const keyPos = this.dungeon.getSpawnPoint();
+        this.items.push(new Item(keyPos.x, keyPos.y, 'key', 'Room 237 Key'));
+
+        // NPCs
+        const lloydPos = this.dungeon.getSpawnPoint();
+        this.npcs.push(new NPC(lloydPos.x, lloydPos.y, 'lloyd', 'Lloyd', [
+            "Good evening, Mr. Torrance.",
+            "The management is very pleased with your progress.",
+            "Words of wisdom, Lloyd. Words of wisdom."
+        ]));
     }
 
     setupEventListeners() {
@@ -80,6 +100,10 @@ class Game {
                 this.attack();
                 actionTaken = true;
                 break;
+            case 'e':
+                this.interact();
+                actionTaken = true;
+                break;
         }
 
         if (actionTaken) {
@@ -94,25 +118,54 @@ class Game {
 
         const enemy = this.enemies.find(e => e.x === tx && e.y === ty && e.alive);
         if (enemy) {
-            enemy.takeDamage(10);
-            this.log("You strike the ghostly twins!");
+            const damage = this.player.equippedWeapon === 'axe' ? 15 : this.player.baseDamage;
+            enemy.takeDamage(damage);
+            this.log(`You strike the spirit for ${damage} damage!`);
             if (!enemy.alive) this.log("The spirits dissipate...");
         } else {
             this.log("You swing into the cold air...");
         }
     }
 
+    interact() {
+        const vec = this.player.getForwardVector();
+        const tx = this.player.x + vec.dx;
+        const ty = this.player.y + vec.dy;
+
+        // Check for Items
+        const itemIdx = this.items.findIndex(i => i.x === tx && i.y === ty && !i.collected);
+        if (itemIdx !== -1) {
+            const item = this.items[itemIdx];
+            item.collected = true;
+            this.player.inventory.push(item);
+            if (item.type === 'axe') this.player.equippedWeapon = 'axe';
+            this.log(`Picked up: ${item.name}`);
+            return;
+        }
+
+        // Check for NPCs
+        const npc = this.npcs.find(n => n.x === tx && n.y === ty);
+        if (npc) {
+            this.log(`${npc.name}: "${npc.getNextDialogue()}"`);
+            return;
+        }
+
+        this.log("Nothing to interact with here.");
+    }
+
     processTurn() {
         this.enemies.forEach(enemy => {
             const result = enemy.update(this.player, this.dungeon);
             if (result === "attack") {
-                this.log("The twins stare into your soul... (-5 Sanity)");
+                this.log("The spirits drain your sanity... (-5)");
+            } else if (result === "scare") {
+                this.log("A sudden chill freezes your soul... (-10)");
             }
         });
 
         this.updateHUD();
         this.drawMinimap();
-        this.renderer.updateEnemies(this.enemies);
+        this.renderer.updateObjects(this.enemies, this.items, this.npcs);
 
         if (this.player.sanity <= 0) {
             this.log("YOU HAVE LOST YOUR MIND.");
@@ -146,6 +199,18 @@ class Game {
         ctx.fillStyle = '#ff0';
         this.enemies.filter(e => e.alive).forEach(e => {
             ctx.fillRect(e.x * cellSize + 2, e.y * cellSize + 2, cellSize - 4, cellSize - 4);
+        });
+
+        // Items
+        ctx.fillStyle = '#0f0';
+        this.items.filter(i => !i.collected).forEach(i => {
+            ctx.fillRect(i.x * cellSize + 4, i.y * cellSize + 4, cellSize - 8, cellSize - 8);
+        });
+
+        // NPCs
+        ctx.fillStyle = '#0ff';
+        this.npcs.forEach(n => {
+            ctx.fillRect(n.x * cellSize + 2, n.y * cellSize + 2, cellSize - 4, cellSize - 4);
         });
 
         // Player

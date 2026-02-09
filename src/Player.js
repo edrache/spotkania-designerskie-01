@@ -18,6 +18,10 @@ export class Player {
         this.focus = 50;
         this.maxFocus = 50;
 
+        this.inventory = [];
+        this.equippedWeapon = null;
+        this.baseDamage = 5;
+
         this.isMoving = false;
         this.isRotating = false;
     }

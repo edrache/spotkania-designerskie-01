@@ -32,6 +32,30 @@ export class Renderer {
         this.scene.add(this.playerLight);
     }
 
+    loadTransparentTexture(loader, url) {
+        const tex = new THREE.Texture();
+        loader.load(url, (image) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const tctx = canvas.getContext('2d');
+            tctx.drawImage(image, 0, 0);
+
+            const imgData = tctx.getImageData(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < imgData.data.length; i += 4) {
+                const r = imgData.data[i];
+                const g = imgData.data[i + 1];
+                const b = imgData.data[i + 2];
+                // Remove white-ish pixels
+                if (r > 230 && g > 230 && b > 230) imgData.data[i + 3] = 0;
+            }
+            tctx.putImageData(imgData, 0, 0);
+            tex.image = canvas;
+            tex.needsUpdate = true;
+        });
+        return tex;
+    }
+
     createProceduralTextures() {
         // Floor: Hex pattern (The Shining Carpet)
         const floorCanvas = document.createElement('canvas');
@@ -73,35 +97,18 @@ export class Renderer {
         const wallTex = new THREE.CanvasTexture(wallCanvas);
         wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
 
-        // Enemy texture (Ghostly Twins) - with white background removal
-        const twinsTex = new THREE.Texture();
-        const loader = new THREE.ImageLoader();
-        loader.load('./assets/twins.png', (image) => {
-            const canvas = document.createElement('canvas');
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const tctx = canvas.getContext('2d');
-            tctx.drawImage(image, 0, 0);
-
-            // Remove white background
-            const imgData = tctx.getImageData(0, 0, canvas.width, canvas.height);
-            for (let i = 0; i < imgData.data.length; i += 4) {
-                const r = imgData.data[i];
-                const g = imgData.data[i + 1];
-                const b = imgData.data[i + 2];
-                if (r > 200 && g > 200 && b > 200) {
-                    imgData.data[i + 3] = 0; // Alpha
-                }
-            }
-            tctx.putImageData(imgData, 0, 0);
-            twinsTex.image = canvas;
-            twinsTex.needsUpdate = true;
-        });
-
-        return { floor: floorTex, wall: wallTex, twins: twinsTex };
+        const imgLoader = new THREE.ImageLoader();
+        return {
+            floor: floorTex,
+            wall: wallTex,
+            twins: this.loadTransparentTexture(imgLoader, './assets/twins.png'),
+            lloyd: this.loadTransparentTexture(imgLoader, './assets/lloyd.png'),
+            axe: this.loadTransparentTexture(imgLoader, './assets/axe.png'),
+            key: this.loadTransparentTexture(imgLoader, './assets/key.png')
+        };
     }
 
-    buildWorld(dungeon, enemies = []) {
+    buildWorld(dungeon, enemies = [], items = [], npcs = []) {
         this.worldGroup.clear();
         this.hallwayLights = [];
 
@@ -135,7 +142,6 @@ export class Renderer {
                     ceil.position.set(px, CONFIG.WALL_HEIGHT, pz);
                     this.worldGroup.add(ceil);
 
-                    // Add flickering lights
                     if (Math.random() > 0.85) {
                         const light = new THREE.PointLight(0xffffdd, 0.8, 4);
                         light.position.set(px, CONFIG.WALL_HEIGHT - 0.2, pz);
@@ -148,19 +154,47 @@ export class Renderer {
 
         this.enemyGroup = new THREE.Group();
         this.scene.add(this.enemyGroup);
-        this.updateEnemies(enemies);
+
+        this.objectGroup = new THREE.Group();
+        this.scene.add(this.objectGroup);
+
+        this.updateObjects(enemies, items, npcs);
+    }
+
+    updateObjects(enemies, items = [], npcs = []) {
+        this.enemyGroup.clear();
+        this.objectGroup.clear();
+
+        // Enemies
+        enemies.filter(e => e.alive).forEach(enemy => {
+            const mat = new THREE.SpriteMaterial({ map: this.textures.twins, transparent: true, opacity: 0.9 });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(0.9, 0.9, 1);
+            sprite.position.set(enemy.x * CONFIG.TILE_SIZE, CONFIG.WALL_HEIGHT * 0.45, enemy.y * CONFIG.TILE_SIZE);
+            this.enemyGroup.add(sprite);
+        });
+
+        // Items
+        items.filter(i => !i.collected).forEach(item => {
+            const mat = new THREE.SpriteMaterial({ map: this.textures[item.type] || this.textures.twins, transparent: true });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(0.4, 0.4, 1);
+            sprite.position.set(item.x * CONFIG.TILE_SIZE, CONFIG.WALL_HEIGHT * 0.2, item.y * CONFIG.TILE_SIZE);
+            this.objectGroup.add(sprite);
+        });
+
+        // NPCs
+        npcs.forEach(npc => {
+            const mat = new THREE.SpriteMaterial({ map: this.textures[npc.type] || this.textures.twins, transparent: true, opacity: 0.8 });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(0.8, 0.8, 1);
+            sprite.position.set(npc.x * CONFIG.TILE_SIZE, CONFIG.WALL_HEIGHT * 0.45, npc.y * CONFIG.TILE_SIZE);
+            this.objectGroup.add(sprite);
+        });
     }
 
     updateEnemies(enemies) {
-        this.enemyGroup.clear();
-        const spriteMat = new THREE.SpriteMaterial({ map: this.textures.twins, transparent: true, opacity: 0.8 });
-
-        enemies.filter(e => e.alive).forEach(enemy => {
-            const sprite = new THREE.Sprite(spriteMat);
-            sprite.scale.set(0.8, 0.8, 1);
-            sprite.position.set(enemy.x * CONFIG.TILE_SIZE, CONFIG.WALL_HEIGHT * 0.4, enemy.y * CONFIG.TILE_SIZE);
-            this.enemyGroup.add(sprite);
-        });
+        this.updateObjects(enemies, [], []);
     }
 
     render(player, dt) {
